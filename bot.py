@@ -204,20 +204,18 @@ class RuleReminderBot(discord.Client):
         thread_info = self.active_threads.get(thread.id)
         
         # Determine if this is a user reply or moderator reply
-        is_user_reply = False
-        if thread_info:
-            reminded_user_id = thread_info.get('reminded_user_id')
-            is_user_reply = author.id == reminded_user_id
+        # Check if author has bot_user_role - if so, they're a moderator
+        is_moderator = self.has_bot_user_role(author)
         
         # Set title and color based on who replied
-        if is_user_reply:
-            title = f"👤 USER REPLY - {author.name}"
-            color = discord.Color.green()
-            sender_type = "User"
-        else:
+        if is_moderator:
             title = f"👮 MODERATOR REPLY - {author.name}"
             color = discord.Color.blue()
             sender_type = "Moderator"
+        else:
+            title = f"👤 USER REPLY - {author.name}"
+            color = discord.Color.green()
+            sender_type = "User"
         
         embed = discord.Embed(
             title=title,
