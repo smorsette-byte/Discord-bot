@@ -203,13 +203,27 @@ class RuleReminderBot(discord.Client):
         # Get reminder context from active threads
         thread_info = self.active_threads.get(thread.id)
         
+        # Determine if this is a user reply or moderator reply
+        is_user_reply = False
+        if thread_info:
+            reminded_user_id = thread_info.get('reminded_user_id')
+            is_user_reply = author.id == reminded_user_id
+        
+        # Set title and color based on who replied
+        if is_user_reply:
+            title = "👤 User Reply"
+            color = discord.Color.green()
+        else:
+            title = "👮 Moderator Reply"
+            color = discord.Color.blue()
+        
         embed = discord.Embed(
-            title="💬 Thread Reply",
-            color=discord.Color.blue(),
+            title=title,
+            color=color,
             timestamp=datetime.now()
         )
-        embed.add_field(name="Author", value=author.mention, inline=True)
-        embed.add_field(name="Thread", value=thread.mention, inline=True)
+        embed.add_field(name="Posted By", value=author.mention, inline=True)
+        embed.add_field(name="In Thread", value=thread.mention, inline=True)
         
         # Add reminder context if available
         if thread_info:
@@ -218,7 +232,7 @@ class RuleReminderBot(discord.Client):
             reminded_user = guild.get_member(reminded_user_id)
             
             if reminded_user:
-                embed.add_field(name="User Reminded", value=reminded_user.mention, inline=True)
+                embed.add_field(name="Reminded User", value=reminded_user.mention, inline=True)
             if template:
                 embed.add_field(name="Template", value=template, inline=True)
         
