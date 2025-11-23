@@ -15,9 +15,9 @@ class RuleReminderBot(discord.Client):
     def __init__(self, intents):
         super().__init__(intents=intents)
         self.tree = app_commands.CommandTree(self)
+        self.active_threads = {}
         self.setup_database()
         self.config = self.load_config()
-        self.active_threads = {}
         
     def load_config(self):
         try:
@@ -161,6 +161,9 @@ class RuleReminderBot(discord.Client):
         if not log_channel or not isinstance(log_channel, discord.TextChannel):
             return
         
+        # Get reminder context from active threads
+        thread_info = self.active_threads.get(thread.id)
+        
         embed = discord.Embed(
             title="💬 Thread Reply",
             color=discord.Color.blue(),
@@ -168,6 +171,18 @@ class RuleReminderBot(discord.Client):
         )
         embed.add_field(name="Author", value=author.mention, inline=True)
         embed.add_field(name="Thread", value=thread.mention, inline=True)
+        
+        # Add reminder context if available
+        if thread_info:
+            reminded_user_id = thread_info.get('reminded_user_id')
+            template = thread_info.get('template')
+            reminded_user = guild.get_member(reminded_user_id)
+            
+            if reminded_user:
+                embed.add_field(name="User Reminded", value=reminded_user.mention, inline=True)
+            if template:
+                embed.add_field(name="Template", value=template, inline=True)
+        
         embed.add_field(name="Message", value=message_content[:1000], inline=False)
         
         await log_channel.send(embed=embed)
