@@ -37,6 +37,40 @@ class RuleReminderBot(discord.Client):
         role_id = self.config['bot_user_role_id']
         return any(role.id == role_id for role in member.roles) or member.guild_permissions.administrator
     
+    async def create_private_reminder_thread(self, reminder_msg: discord.Message, 
+                                            reminded_user: discord.Member,
+                                            moderator: discord.Member,
+                                            guild: discord.Guild) -> Optional[discord.Thread]:
+        try:
+            if not isinstance(reminder_msg.channel, discord.TextChannel):
+                return None
+            
+            thread = await reminder_msg.channel.create_thread(
+                name=f"🔒 Moderator Discussion - {reminded_user.display_name}",
+                type=discord.ChannelType.private_thread,
+                auto_archive_duration=1440,
+                invitable=False
+            )
+            
+            await thread.add_user(reminded_user)
+            await thread.add_user(moderator)
+            
+            bot_role_id = self.config.get('bot_user_role_id')
+            if bot_role_id:
+                role = guild.get_role(bot_role_id)
+                if role:
+                    for member in guild.members:
+                        if role in member.roles and member.id != moderator.id:
+                            try:
+                                await thread.add_user(member)
+                            except (discord.HTTPException, discord.Forbidden):
+                                pass
+            
+            return thread
+        except discord.HTTPException as e:
+            print(f"Error creating private thread: {e}")
+            return None
+    
     async def log_reminder(self, guild: discord.Guild, moderator: discord.Member, 
                           reminded_user: discord.Member, message: str, 
                           template_name: Optional[str] = None, 
@@ -215,25 +249,44 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
     
     reminder_msg = await interaction.channel.send(content=content, embed=embed)
     
-    thread = await reminder_msg.create_thread(
-        name=f"Reminder Discussion - {user.display_name}",
-        auto_archive_duration=1440
+    if not interaction.guild:
+        await interaction.response.send_message("Error: Could not access guild.", ephemeral=True)
+        return
+    
+    thread = await client.create_private_reminder_thread(
+        reminder_msg,
+        user,
+        interaction.user,
+        interaction.guild
     )
+    
+    if not thread:
+        await interaction.response.send_message(
+            "⚠️ Reminder sent but failed to create private thread. Please check bot permissions.",
+            ephemeral=True
+        )
+        return
     
     bot_role_id = client.config.get('bot_user_role_id')
     bot_role_mention = f"<@&{bot_role_id}>" if bot_role_id else "moderators"
     
-    await thread.send(
-        f"{user.mention} You can reply here to discuss this reminder with the moderation team. "
-        f"This thread is private - only you and {bot_role_mention} can see it."
+    privacy_embed = discord.Embed(
+        title="🔒 Private Discussion Thread",
+        description=f"{user.mention} This is a private thread for discussing [the reminder]({reminder_msg.jump_url}) with the moderation team.",
+        color=discord.Color.purple()
+    )
+    privacy_embed.add_field(
+        name="Privacy",
+        value=f"This is a **true private thread**. Only {user.mention}, {bot_role_mention}, and the bot can see this conversation.",
+        inline=False
+    )
+    privacy_embed.add_field(
+        name="Purpose",
+        value="Use this space for constructive dialogue about the reminder. Moderators can reply anonymously using `/reply`.",
+        inline=False
     )
     
-    if interaction.guild:
-        overwrites = thread.parent.overwrites if thread.parent else {}
-        await thread.edit(
-            locked=False,
-            archived=False
-        )
+    await thread.send(embed=privacy_embed)
     
     client.active_threads[thread.id] = {
         'reminded_user_id': user.id,
@@ -313,18 +366,44 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
     
     reminder_msg = await interaction.channel.send(content=content, embed=embed)
     
-    thread = await reminder_msg.create_thread(
-        name=f"Reminder Discussion - {user.display_name}",
-        auto_archive_duration=1440
+    if not interaction.guild:
+        await interaction.response.send_message("Error: Could not access guild.", ephemeral=True)
+        return
+    
+    thread = await client.create_private_reminder_thread(
+        reminder_msg,
+        user,
+        interaction.user,
+        interaction.guild
     )
+    
+    if not thread:
+        await interaction.response.send_message(
+            "⚠️ Reminder sent but failed to create private thread. Please check bot permissions.",
+            ephemeral=True
+        )
+        return
     
     bot_role_id = client.config.get('bot_user_role_id')
     bot_role_mention = f"<@&{bot_role_id}>" if bot_role_id else "moderators"
     
-    await thread.send(
-        f"{user.mention} You can reply here to discuss this reminder with the moderation team. "
-        f"This thread is private - only you and {bot_role_mention} can see it."
+    privacy_embed = discord.Embed(
+        title="🔒 Private Discussion Thread",
+        description=f"{user.mention} This is a private thread for discussing [the reminder]({reminder_msg.jump_url}) with the moderation team.",
+        color=discord.Color.purple()
     )
+    privacy_embed.add_field(
+        name="Privacy",
+        value=f"This is a **true private thread**. Only {user.mention}, {bot_role_mention}, and the bot can see this conversation.",
+        inline=False
+    )
+    privacy_embed.add_field(
+        name="Purpose",
+        value="Use this space for constructive dialogue about the reminder. Moderators can reply anonymously using `/reply`.",
+        inline=False
+    )
+    
+    await thread.send(embed=privacy_embed)
     
     client.active_threads[thread.id] = {
         'reminded_user_id': user.id,

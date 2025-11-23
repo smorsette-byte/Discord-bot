@@ -28,14 +28,14 @@ A Discord bot that allows moderators to anonymously send reminders about server 
 
 Use this URL (replace `YOUR_CLIENT_ID` with your application's client ID):
 ```
-https://discord.com/api/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=397284596800&scope=bot%20applications.commands
+https://discord.com/api/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=534927056960&scope=bot%20applications.commands
 ```
 
 Required Permissions:
 - Manage Threads
 - Send Messages
 - Send Messages in Threads
-- Create Public Threads
+- Create Private Threads ⭐ (Required for privacy)
 - Embed Links
 - Read Message History
 
@@ -98,10 +98,27 @@ The bot comes with these default templates:
 
 ## Thread Privacy
 
-Reminder threads are designed to be private between:
-- The reminded user
-- Users with the bot user role
-- Server administrators
+Reminder threads are created as **true private threads** with enforced access control:
+
+**How Privacy Works:**
+- Threads are created as Discord private threads (not from the message, but from the channel)
+- Only explicitly invited users can see and access the thread:
+  - The reminded user
+  - The moderator who sent the reminder  
+  - All users with the configured bot user role
+  - The bot itself
+
+**What This Means:**
+- ✅ The private thread is **completely hidden** from other server members
+- ✅ Only invited participants can see or send messages
+- ✅ True privacy enforcement by Discord's API
+- ✅ The thread includes a link to the original reminder message for context
+
+**Server Requirements:**
+- The server must be boosted to **Level 2** or higher for private threads
+- The bot needs the "Create Private Threads" permission
+
+**Note**: Server administrators with "Manage Threads" permission can always access threads (Discord limitation).
 
 ## Log Channel
 
