@@ -505,6 +505,37 @@ async def addtemplate(interaction: discord.Interaction, template_name: str,
         ephemeral=True
     )
 
+@client.tree.command(name="deletetemplate", description="Delete a reminder template")
+@app_commands.describe(template_name="The template to delete")
+@app_commands.guild_only()
+async def deletetemplate(interaction: discord.Interaction, template_name: str):
+    if not isinstance(interaction.user, discord.Member):
+        return
+    
+    if not client.has_bot_user_role(interaction.user):
+        await interaction.response.send_message(
+            "You don't have permission to use this command.", 
+            ephemeral=True
+        )
+        return
+    
+    template_name = template_name.lower().replace(' ', '_')
+    
+    if template_name not in client.config['reminder_templates']:
+        await interaction.response.send_message(
+            f"Template '{template_name}' not found.",
+            ephemeral=True
+        )
+        return
+    
+    deleted_template = client.config['reminder_templates'].pop(template_name)
+    client.save_config()
+    
+    await interaction.response.send_message(
+        f"✅ Template '{template_name}' has been deleted!",
+        ephemeral=True
+    )
+
 @client.tree.command(name="listtemplates", description="List all available reminder templates")
 @app_commands.guild_only()
 async def listtemplates(interaction: discord.Interaction):

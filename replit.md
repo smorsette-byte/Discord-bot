@@ -37,6 +37,7 @@ A Discord bot that allows moderators to anonymously send reminders about server 
 - `/customremind <user> <message> [message_link]`: Send custom reminder
 - `/reply <message>`: Reply anonymously in reminder threads
 - `/addtemplate <name> <display_name> <message>`: Add new template
+- `/deletetemplate <name>`: Delete a template
 - `/listtemplates`: View all templates
 
 ## User Preferences
