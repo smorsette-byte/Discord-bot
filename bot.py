@@ -190,6 +190,21 @@ async def template_autocomplete(
     ]
     return choices[:25]
 
+async def member_autocomplete(
+    interaction: discord.Interaction,
+    current: str,
+) -> list[app_commands.Choice[str]]:
+    if not interaction.guild:
+        return []
+    
+    members = interaction.guild.members
+    choices = [
+        app_commands.Choice(name=member.display_name, value=str(member.id))
+        for member in members
+        if not member.bot and current.lower() in member.display_name.lower()
+    ]
+    return choices[:25]
+
 @client.tree.command(name="setup", description="Configure the bot (Admin only)")
 @app_commands.describe(
     bot_user_role="The role that can use bot commands",
@@ -222,9 +237,9 @@ async def setup(interaction: discord.Interaction, bot_user_role: discord.Role,
     template="The reminder template to use",
     message_link="Optional: Link to the message that needs attention"
 )
-@app_commands.autocomplete(template=template_autocomplete)
+@app_commands.autocomplete(user=member_autocomplete, template=template_autocomplete)
 @app_commands.guild_only()
-async def remind(interaction: discord.Interaction, user: discord.Member, 
+async def remind(interaction: discord.Interaction, user: str, 
                  template: str, message_link: Optional[str] = None):
     if not isinstance(interaction.user, discord.Member):
         return
@@ -236,7 +251,18 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
         )
         return
     
-    if user.bot:
+    # Convert user ID string to member object
+    try:
+        user_id = int(user)
+        reminded_user = interaction.guild.get_member(user_id) if interaction.guild else None
+        if not reminded_user:
+            await interaction.response.send_message("User not found.", ephemeral=True)
+            return
+    except (ValueError, AttributeError):
+        await interaction.response.send_message("Invalid user selection.", ephemeral=True)
+        return
+    
+    if reminded_user.bot:
         await interaction.response.send_message("Cannot send reminders to bots.", ephemeral=True)
         return
     
@@ -275,7 +301,7 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
     )
     embed.set_footer(text="Sent anonymously by the moderation team")
     
-    content = f"{user.mention}"
+    content = f"{reminded_user.mention}"
     if referenced_message:
         content += f" regarding [this message]({referenced_message.jump_url})"
     
@@ -286,7 +312,7 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
     
     thread = await client.create_private_reminder_thread(
         reminder_msg,
-        user,
+        reminded_user,
         interaction.user,
         interaction.guild
     )
@@ -299,12 +325,12 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
     
     privacy_embed = discord.Embed(
         title="🔒 Private Discussion Thread",
-        description=f"{user.mention} This is a private thread for discussing [the reminder]({reminder_msg.jump_url}) with the moderation team.",
+        description=f"{reminded_user.mention} This is a private thread for discussing [the reminder]({reminder_msg.jump_url}) with the moderation team.",
         color=discord.Color.purple()
     )
     privacy_embed.add_field(
         name="Privacy",
-        value=f"This is a **true private thread**. Only {user.mention}, {bot_role_mention}, and the bot can see this conversation.",
+        value=f"This is a **true private thread**. Only {reminded_user.mention}, {bot_role_mention}, and the bot can see this conversation.",
         inline=False
     )
     privacy_embed.add_field(
@@ -316,7 +342,7 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
     await thread.send(embed=privacy_embed)
     
     client.active_threads[thread.id] = {
-        'reminded_user_id': user.id,
+        'reminded_user_id': reminded_user.id,
         'moderator_id': interaction.user.id,
         'template': template
     }
@@ -325,7 +351,7 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
         await client.log_reminder(
             interaction.guild,
             interaction.user,
-            user,
+            reminded_user,
             message_content,
             template,
             referenced_message
@@ -338,8 +364,9 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
     message="The custom reminder message",
     message_link="Optional: Link to the message that needs attention"
 )
+@app_commands.autocomplete(user=member_autocomplete)
 @app_commands.guild_only()
-async def customremind(interaction: discord.Interaction, user: discord.Member, 
+async def customremind(interaction: discord.Interaction, user: str, 
                        message: str, message_link: Optional[str] = None):
     if not isinstance(interaction.user, discord.Member):
         return
@@ -351,7 +378,18 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
         )
         return
     
-    if user.bot:
+    # Convert user ID string to member object
+    try:
+        user_id = int(user)
+        reminded_user = interaction.guild.get_member(user_id) if interaction.guild else None
+        if not reminded_user:
+            await interaction.response.send_message("User not found.", ephemeral=True)
+            return
+    except (ValueError, AttributeError):
+        await interaction.response.send_message("Invalid user selection.", ephemeral=True)
+        return
+    
+    if reminded_user.bot:
         await interaction.response.send_message("Cannot send reminders to bots.", ephemeral=True)
         return
     
@@ -384,7 +422,7 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
     )
     embed.set_footer(text="Sent anonymously by the moderation team")
     
-    content = f"{user.mention}"
+    content = f"{reminded_user.mention}"
     if referenced_message:
         content += f" regarding [this message]({referenced_message.jump_url})"
     
@@ -395,7 +433,7 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
     
     thread = await client.create_private_reminder_thread(
         reminder_msg,
-        user,
+        reminded_user,
         interaction.user,
         interaction.guild
     )
@@ -408,12 +446,12 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
     
     privacy_embed = discord.Embed(
         title="🔒 Private Discussion Thread",
-        description=f"{user.mention} This is a private thread for discussing [the reminder]({reminder_msg.jump_url}) with the moderation team.",
+        description=f"{reminded_user.mention} This is a private thread for discussing [the reminder]({reminder_msg.jump_url}) with the moderation team.",
         color=discord.Color.purple()
     )
     privacy_embed.add_field(
         name="Privacy",
-        value=f"This is a **true private thread**. Only {user.mention}, {bot_role_mention}, and the bot can see this conversation.",
+        value=f"This is a **true private thread**. Only {reminded_user.mention}, {bot_role_mention}, and the bot can see this conversation.",
         inline=False
     )
     privacy_embed.add_field(
@@ -425,7 +463,7 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
     await thread.send(embed=privacy_embed)
     
     client.active_threads[thread.id] = {
-        'reminded_user_id': user.id,
+        'reminded_user_id': reminded_user.id,
         'moderator_id': interaction.user.id,
         'template': 'custom'
     }
@@ -434,7 +472,7 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
         await client.log_reminder(
             interaction.guild,
             interaction.user,
-            user,
+            reminded_user,
             message,
             None,
             referenced_message
