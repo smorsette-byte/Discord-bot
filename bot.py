@@ -593,8 +593,7 @@ def main():
         print("Error: DISCORD_BOT_TOKEN environment variable not set!")
         print("Please add your Discord bot token to the Secrets.")
         return
-        
-    client = RuleReminderBot(intents=intents)
+    
     try:
         client.run(token)
     except discord.LoginFailure:
