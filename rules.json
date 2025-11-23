@@ -1,0 +1,37 @@
+{
+  "categories": {
+    "respectful": {
+      "description": "Treat others with respect and kindness",
+      "message": "Hello! Just a friendly reminder to please keep conversations respectful and kind. We want everyone to feel welcome in our community. Thank you for helping maintain a positive environment! 😊"
+    },
+    "spam": {
+      "description": "Avoid spam and excessive posting",
+      "message": "Hi there! We noticed some repeated messages or content. Please avoid spamming to keep our channels clean and easy to read for everyone. Thanks for your understanding! 🙏"
+    },
+    "ontopic": {
+      "description": "Stay on topic in channels",
+      "message": "Hey! Just a quick reminder to keep discussions on-topic in the designated channels. This helps everyone find the conversations they're looking for. We appreciate your cooperation! 📌"
+    },
+    "language": {
+      "description": "Use appropriate language",
+      "message": "Hello! Please remember to keep language family-friendly and appropriate for all ages. Let's maintain a welcoming atmosphere for everyone in our community. Thank you! ✨"
+    },
+    "advertising": {
+      "description": "No unauthorized advertising or self-promotion",
+      "message": "Hi! We noticed some promotional content. Please avoid advertising or self-promotion without permission from moderators. If you'd like to share something, please reach out to the mod team first. Thanks! 📢"
+    },
+    "personal": {
+      "description": "Protect personal information",
+      "message": "Hey there! For your safety, please avoid sharing personal information like addresses, phone numbers, or other private details in public channels. Stay safe online! 🔒"
+    },
+    "nsfw": {
+      "description": "Keep content appropriate (no NSFW)",
+      "message": "Hello! Please keep all content appropriate and safe for work. NSFW content is not allowed in this server. Thanks for keeping our community friendly for everyone! ⚠️"
+    },
+    "channels": {
+      "description": "Use the correct channels",
+      "message": "Hi! Just a reminder to use the appropriate channels for different types of content. This helps keep our server organized and makes it easier for everyone to find what they're looking for. Thank you! 🗂️"
+    }
+  },
+  "custom_message_template": "Hello! This is a friendly anonymous reminder from the moderation team."
+}
