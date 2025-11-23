@@ -216,19 +216,21 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
     if not isinstance(interaction.user, discord.Member):
         return
     
+    await interaction.response.defer(ephemeral=True)
+    
     if not client.has_bot_user_role(interaction.user):
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "You don't have permission to use this command.", 
             ephemeral=True
         )
         return
     
     if user.bot:
-        await interaction.response.send_message("Cannot send reminders to bots.", ephemeral=True)
+        await interaction.followup.send("Cannot send reminders to bots.", ephemeral=True)
         return
     
     if template not in client.config['reminder_templates']:
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Template '{template}' not found. Use `/listtemplates` to see available templates.",
             ephemeral=True
         )
@@ -250,7 +252,7 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
             pass
     
     if not isinstance(interaction.channel, discord.TextChannel):
-        await interaction.response.send_message("This command can only be used in text channels.", ephemeral=True)
+        await interaction.followup.send("This command can only be used in text channels.", ephemeral=True)
         return
     
     embed = discord.Embed(
@@ -268,7 +270,7 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
     reminder_msg = await interaction.channel.send(content=content, embed=embed)
     
     if not interaction.guild:
-        await interaction.response.send_message("Error: Could not access guild.", ephemeral=True)
+        await interaction.followup.send("Error: Could not access guild.", ephemeral=True)
         return
     
     thread = await client.create_private_reminder_thread(
@@ -279,7 +281,7 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
     )
     
     if not thread:
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "⚠️ Reminder sent but failed to create private thread. Please check bot permissions.",
             ephemeral=True
         )
@@ -322,7 +324,7 @@ async def remind(interaction: discord.Interaction, user: discord.Member,
             referenced_message
         )
     
-    await interaction.response.send_message(
+    await interaction.followup.send(
         f"✅ Reminder sent to {user.mention} with template '{template}'",
         ephemeral=True
     )
@@ -339,19 +341,21 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
     if not isinstance(interaction.user, discord.Member):
         return
     
+    await interaction.response.defer(ephemeral=True)
+    
     if not client.has_bot_user_role(interaction.user):
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "You don't have permission to use this command.", 
             ephemeral=True
         )
         return
     
     if user.bot:
-        await interaction.response.send_message("Cannot send reminders to bots.", ephemeral=True)
+        await interaction.followup.send("Cannot send reminders to bots.", ephemeral=True)
         return
     
     if len(message) > 1000:
-        await interaction.response.send_message("Message is too long. Please keep it under 1000 characters.", ephemeral=True)
+        await interaction.followup.send("Message is too long. Please keep it under 1000 characters.", ephemeral=True)
         return
     
     referenced_message = None
@@ -367,7 +371,7 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
             pass
     
     if not isinstance(interaction.channel, discord.TextChannel):
-        await interaction.response.send_message("This command can only be used in text channels.", ephemeral=True)
+        await interaction.followup.send("This command can only be used in text channels.", ephemeral=True)
         return
     
     embed = discord.Embed(
@@ -385,7 +389,7 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
     reminder_msg = await interaction.channel.send(content=content, embed=embed)
     
     if not interaction.guild:
-        await interaction.response.send_message("Error: Could not access guild.", ephemeral=True)
+        await interaction.followup.send("Error: Could not access guild.", ephemeral=True)
         return
     
     thread = await client.create_private_reminder_thread(
@@ -396,7 +400,7 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
     )
     
     if not thread:
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "⚠️ Reminder sent but failed to create private thread. Please check bot permissions.",
             ephemeral=True
         )
@@ -439,7 +443,7 @@ async def customremind(interaction: discord.Interaction, user: discord.Member,
             referenced_message
         )
     
-    await interaction.response.send_message(
+    await interaction.followup.send(
         f"✅ Custom reminder sent to {user.mention}",
         ephemeral=True
     )
