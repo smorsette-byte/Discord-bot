@@ -486,22 +486,25 @@ async def reply(interaction: discord.Interaction, message: str):
     if not isinstance(interaction.user, discord.Member):
         return
     
+    # Respond immediately to avoid timeout
+    await interaction.response.defer(ephemeral=True)
+    
     if not client.has_bot_user_role(interaction.user):
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "You don't have permission to use this command.", 
             ephemeral=True
         )
         return
     
     if not isinstance(interaction.channel, discord.Thread):
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "This command can only be used in reminder threads.",
             ephemeral=True
         )
         return
     
     if interaction.channel.id not in client.active_threads:
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "This doesn't appear to be an active reminder thread.",
             ephemeral=True
         )
@@ -524,7 +527,7 @@ async def reply(interaction: discord.Interaction, message: str):
             message
         )
     
-    await interaction.response.send_message("✅ Anonymous reply sent", ephemeral=True)
+    await interaction.followup.send("✅ Anonymous reply sent", ephemeral=True)
 
 @client.tree.command(name="addtemplate", description="Add a new reminder template")
 @app_commands.describe(
