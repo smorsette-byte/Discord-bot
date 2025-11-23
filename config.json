@@ -21,10 +21,6 @@
     "rules": {
       "name": "Server Rules",
       "message": "Please review our server rules. Make sure you're following the guidelines we have in place."
-    },
-    "capitalize": {
-      "name": "Capitalize",
-      "message": "Please capitalize all titles/pronouns/names for superiors"
     }
   }
 }
