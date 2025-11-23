@@ -211,19 +211,21 @@ class RuleReminderBot(discord.Client):
         
         # Set title and color based on who replied
         if is_user_reply:
-            title = "👤 User Reply"
+            title = f"👤 USER REPLY - {author.name}"
             color = discord.Color.green()
+            sender_type = "User"
         else:
-            title = "👮 Moderator Reply"
+            title = f"👮 MODERATOR REPLY - {author.name}"
             color = discord.Color.blue()
+            sender_type = "Moderator"
         
         embed = discord.Embed(
             title=title,
             color=color,
             timestamp=datetime.now()
         )
-        embed.add_field(name="Posted By", value=author.mention, inline=True)
-        embed.add_field(name="In Thread", value=thread.mention, inline=True)
+        embed.add_field(name="Sender Type", value=sender_type, inline=True)
+        embed.add_field(name="Sent By", value=author.mention, inline=True)
         
         # Add reminder context if available
         if thread_info:
