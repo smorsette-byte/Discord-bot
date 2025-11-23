@@ -178,6 +178,18 @@ async def on_message(message: discord.Message):
                     message.content
                 )
 
+async def template_autocomplete(
+    interaction: discord.Interaction,
+    current: str,
+) -> list[app_commands.Choice[str]]:
+    templates = client.config.get('reminder_templates', {})
+    choices = [
+        app_commands.Choice(name=template_id, value=template_id)
+        for template_id in templates.keys()
+        if current.lower() in template_id.lower()
+    ]
+    return choices[:25]
+
 @client.tree.command(name="setup", description="Configure the bot (Admin only)")
 @app_commands.describe(
     bot_user_role="The role that can use bot commands",
@@ -210,6 +222,7 @@ async def setup(interaction: discord.Interaction, bot_user_role: discord.Role,
     template="The reminder template to use",
     message_link="Optional: Link to the message that needs attention"
 )
+@app_commands.autocomplete(template=template_autocomplete)
 @app_commands.guild_only()
 async def remind(interaction: discord.Interaction, user: discord.Member, 
                  template: str, message_link: Optional[str] = None):
