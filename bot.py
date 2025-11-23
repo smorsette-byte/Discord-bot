@@ -2,6 +2,8 @@ import discord
 from discord import app_commands
 import json
 import os
+import sqlite3
+
 from datetime import datetime
 from typing import Optional
 
@@ -10,9 +12,10 @@ intents.message_content = True
 intents.members = True
 
 class RuleReminderBot(discord.Client):
-    def __init__(self):
+    def __init__(self, intents):
         super().__init__(intents=intents)
         self.tree = app_commands.CommandTree(self)
+        self.setup_database()
         self.config = self.load_config()
         self.active_threads = {}
         
@@ -31,6 +34,21 @@ class RuleReminderBot(discord.Client):
         with open('config.json', 'w') as f:
             json.dump(self.config, f, indent=2)
     
+    def setup_database(self):
+        import sqlite3 
+        self.db_conn = sqlite3.connect('templates.db')
+        self.db_cursor = self.db_conn.cursor()
+
+        self.db_cursor.execute("""
+            CREATE TABLE IF NOT EXISTS templates (
+                name TEXT PRIMARY KEY,
+                message TEXT NOT NULL,
+                admin_id INTEGER
+            )
+        """)
+        self.db_conn.commit()
+        print("Template database initialized.")
+        
     def has_bot_user_role(self, member: discord.Member) -> bool:
         if not self.config.get('bot_user_role_id'):
             return member.guild_permissions.administrator
@@ -125,7 +143,7 @@ class RuleReminderBot(discord.Client):
         await self.tree.sync()
         print("Commands synced!")
 
-client = RuleReminderBot()
+client = RuleReminderBot(intents=intents)
 
 @client.event
 async def on_ready():
@@ -575,7 +593,8 @@ def main():
         print("Error: DISCORD_BOT_TOKEN environment variable not set!")
         print("Please add your Discord bot token to the Secrets.")
         return
-    
+        
+    client = RuleReminderBot(intents=intents)
     try:
         client.run(token)
     except discord.LoginFailure:
