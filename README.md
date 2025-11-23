@@ -6,7 +6,7 @@ A Discord bot that allows moderators to anonymously send reminders about server 
 
 ✨ **In-Channel Reminders** - Send anonymous reminders in the main chat that everyone can see
 🔒 **Private Threads** - Automatic private discussion threads for each reminder
-👥 **Role-Based Access** - Only users with a specific role can use the bot
+👥 **Multiple Role Support** - Multiple roles can use the bot, easy role management
 💬 **Anonymous Replies** - Bot users can reply anonymously in reminder threads
 📝 **Comprehensive Logging** - All reminders and thread replies are logged
 📋 **Custom Templates** - Create reusable reminder templates or send custom messages
@@ -43,11 +43,18 @@ Required Permissions:
 
 Once the bot is in your server, run:
 ```
-/setup @BotUserRole #log-channel
+/setup #log-channel
 ```
 
-- `@BotUserRole` - The role that can use bot commands (e.g., @Moderator)
 - `#log-channel` - The channel where all reminders will be logged (only visible to bot users)
+
+Then add roles that can use the bot:
+```
+/addrole @Moderator
+/addrole @Admin
+```
+
+You can add as many roles as you want!
 
 ## Commands
 
@@ -73,10 +80,24 @@ Once the bot is in your server, run:
 **`/listtemplates`**
 - View all available reminder templates
 
+**`/deletetemplate <template_name>`**
+- Delete a reminder template (with autocomplete dropdown)
+
 ### For Administrators
 
-**`/setup <bot_user_role> <log_channel>`**
-- Configure the bot with the authorized role and logging channel
+**`/setup <log_channel>`**
+- Configure the bot with the logging channel
+
+**`/addrole <role>`**
+- Add a role that can use bot commands
+- Example: `/addrole @Moderator`
+
+**`/removerole <role>`**
+- Remove a role that can use bot commands
+- Example: `/removerole @Moderator`
+
+**`/listroles`**
+- View all authorized roles for the bot
 
 ## Pre-configured Templates
 
@@ -105,7 +126,7 @@ Reminder threads are created as **true private threads** with enforced access co
 - Only explicitly invited users can see and access the thread:
   - The reminded user
   - The moderator who sent the reminder  
-  - All users with the configured bot user role
+  - All users with any of the configured bot user roles
   - The bot itself
 
 **What This Means:**
@@ -129,6 +150,20 @@ The log channel records:
 - Timestamp
 - Referenced message (if any)
 - All thread replies with authors
+- Nested thread structure showing replies under each reminder
+
+## Multiple Role Management
+
+You can now easily manage which roles can use the bot:
+
+1. **Add roles** with `/addrole @RoleName`
+2. **Remove roles** with `/removerole @RoleName`
+3. **List all roles** with `/listroles`
+
+All users with any of the configured roles will:
+- Be able to use `/remind`, `/customremind`, and `/reply` commands
+- Be automatically added to private reminder threads
+- Have access to template management commands
 
 ## Adding Your Bot Token
 

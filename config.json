@@ -1,6 +1,8 @@
 {
-  "bot_user_role_id": 1442227637631062226,
-  "log_channel_id": 1442228941921321133,
+  "bot_user_role_ids": [
+    1411120385608515725
+  ],
+  "log_channel_id": 1442278720692944896,
   "reminder_templates": {
     "respectful": {
       "name": "Be Respectful",

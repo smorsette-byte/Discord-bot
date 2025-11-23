@@ -22,13 +22,23 @@ class RuleReminderBot(discord.Client):
     def load_config(self):
         try:
             with open('config.json', 'r') as f:
-                return json.load(f)
+                config = json.load(f)
+                # Migrate old single role format to new array format
+                if 'bot_user_role_id' in config and 'bot_user_role_ids' not in config:
+                    old_role_id = config.pop('bot_user_role_id')
+                    config['bot_user_role_ids'] = [old_role_id] if old_role_id else []
+                    self.save_config_direct(config)
+                return config
         except FileNotFoundError:
             return {
-                "bot_user_role_id": None,
+                "bot_user_role_ids": [],
                 "log_channel_id": None,
                 "reminder_templates": {}
             }
+    
+    def save_config_direct(self, config):
+        with open('config.json', 'w') as f:
+            json.dump(config, f, indent=2)
     
     def save_config(self):
         with open('config.json', 'w') as f:
@@ -112,10 +122,16 @@ class RuleReminderBot(discord.Client):
         }
     
     def has_bot_user_role(self, member: discord.Member) -> bool:
-        if not self.config.get('bot_user_role_id'):
-            return member.guild_permissions.administrator
-        role_id = self.config['bot_user_role_id']
-        return any(role.id == role_id for role in member.roles) or member.guild_permissions.administrator
+        # Check if user is admin (always allowed)
+        if member.guild_permissions.administrator:
+            return True
+        
+        # Check if user has any of the authorized roles
+        authorized_role_ids = self.config.get('bot_user_role_ids', [])
+        if not authorized_role_ids:
+            return False  # No roles configured, deny access (unless admin)
+        
+        return any(role.id in authorized_role_ids for role in member.roles)
     
     async def create_private_reminder_thread(self, reminder_msg: discord.Message, 
                                             reminded_user: discord.Member,
@@ -135,9 +151,10 @@ class RuleReminderBot(discord.Client):
             await thread.add_user(reminded_user)
             await thread.add_user(moderator)
             
-            bot_role_id = self.config.get('bot_user_role_id')
-            if bot_role_id:
-                role = guild.get_role(bot_role_id)
+            # Add all members with any authorized role
+            authorized_role_ids = self.config.get('bot_user_role_ids', [])
+            for role_id in authorized_role_ids:
+                role = guild.get_role(role_id)
                 if role:
                     for member in guild.members:
                         if role in member.roles and member.id != moderator.id:
@@ -265,12 +282,16 @@ async def on_ready():
     print('------')
     print('Bot is ready!')
     print('Available commands:')
-    print('- /setup - Configure the bot')
+    print('- /setup - Configure the bot log channel')
+    print('- /addrole - Add a role that can use bot commands')
+    print('- /removerole - Remove a role that can use bot commands')
+    print('- /listroles - List all authorized roles')
     print('- /remind - Send a reminder with a template')
     print('- /customremind - Send a custom reminder')
     print('- /reply - Reply anonymously in a reminder thread')
     print('- /addtemplate - Add a new reminder template')
     print('- /listtemplates - List all available templates')
+    print('- /deletetemplate - Delete a template')
     print('------')
 
 @client.event
@@ -319,19 +340,16 @@ async def member_autocomplete(
     ]
     return choices[:25]
 
-@client.tree.command(name="setup", description="Configure the bot (Admin only)")
+@client.tree.command(name="setup", description="Configure the bot log channel (Admin only)")
 @app_commands.describe(
-    bot_user_role="The role that can use bot commands",
     log_channel="The channel where reminders will be logged"
 )
 @app_commands.guild_only()
-async def setup(interaction: discord.Interaction, bot_user_role: discord.Role, 
-                log_channel: discord.TextChannel):
+async def setup(interaction: discord.Interaction, log_channel: discord.TextChannel):
     if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.administrator:
         await interaction.response.send_message("You need Administrator permission to use this command.", ephemeral=True)
         return
     
-    client.config['bot_user_role_id'] = bot_user_role.id
     client.config['log_channel_id'] = log_channel.id
     client.save_config()
     
@@ -340,8 +358,88 @@ async def setup(interaction: discord.Interaction, bot_user_role: discord.Role,
         description="The bot has been successfully configured!",
         color=discord.Color.green()
     )
-    embed.add_field(name="Bot User Role", value=bot_user_role.mention, inline=False)
     embed.add_field(name="Log Channel", value=log_channel.mention, inline=False)
+    embed.add_field(name="Note", value="Use `/addrole` to add roles that can use the bot commands.", inline=False)
+    
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@client.tree.command(name="addrole", description="Add a role that can use bot commands (Admin only)")
+@app_commands.describe(role="The role to add")
+@app_commands.guild_only()
+async def addrole(interaction: discord.Interaction, role: discord.Role):
+    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.administrator:
+        await interaction.response.send_message("You need Administrator permission to use this command.", ephemeral=True)
+        return
+    
+    authorized_role_ids = client.config.get('bot_user_role_ids', [])
+    
+    if role.id in authorized_role_ids:
+        await interaction.response.send_message(f"The role {role.mention} is already authorized.", ephemeral=True)
+        return
+    
+    authorized_role_ids.append(role.id)
+    client.config['bot_user_role_ids'] = authorized_role_ids
+    client.save_config()
+    
+    embed = discord.Embed(
+        title="✅ Role Added",
+        description=f"The role {role.mention} can now use bot commands.",
+        color=discord.Color.green()
+    )
+    
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@client.tree.command(name="removerole", description="Remove a role that can use bot commands (Admin only)")
+@app_commands.describe(role="The role to remove")
+@app_commands.guild_only()
+async def removerole(interaction: discord.Interaction, role: discord.Role):
+    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.administrator:
+        await interaction.response.send_message("You need Administrator permission to use this command.", ephemeral=True)
+        return
+    
+    authorized_role_ids = client.config.get('bot_user_role_ids', [])
+    
+    if role.id not in authorized_role_ids:
+        await interaction.response.send_message(f"The role {role.mention} is not authorized.", ephemeral=True)
+        return
+    
+    authorized_role_ids.remove(role.id)
+    client.config['bot_user_role_ids'] = authorized_role_ids
+    client.save_config()
+    
+    embed = discord.Embed(
+        title="✅ Role Removed",
+        description=f"The role {role.mention} can no longer use bot commands.",
+        color=discord.Color.green()
+    )
+    
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@client.tree.command(name="listroles", description="List all authorized roles (Admin only)")
+@app_commands.guild_only()
+async def listroles(interaction: discord.Interaction):
+    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.administrator:
+        await interaction.response.send_message("You need Administrator permission to use this command.", ephemeral=True)
+        return
+    
+    authorized_role_ids = client.config.get('bot_user_role_ids', [])
+    
+    if not authorized_role_ids:
+        await interaction.response.send_message("No roles are currently authorized. Use `/addrole` to add one.", ephemeral=True)
+        return
+    
+    embed = discord.Embed(
+        title="🔐 Authorized Roles",
+        description="Roles that can use bot commands:",
+        color=discord.Color.blue()
+    )
+    
+    for role_id in authorized_role_ids:
+        role = interaction.guild.get_role(role_id) if interaction.guild else None
+        if role:
+            embed.add_field(name=role.name, value=role.mention, inline=False)
+        else:
+            embed.add_field(name="Unknown Role", value=f"ID: {role_id} (role was deleted)", inline=False)
     
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -434,8 +532,15 @@ async def remind(interaction: discord.Interaction, user: str,
     if not thread:
         return
     
-    bot_role_id = client.config.get('bot_user_role_id')
-    bot_role_mention = f"<@&{bot_role_id}>" if bot_role_id else "moderators"
+    authorized_role_ids = client.config.get('bot_user_role_ids', [])
+    role_mentions = []
+    if interaction.guild:
+        for role_id in authorized_role_ids:
+            role = interaction.guild.get_role(role_id)
+            if role:
+                role_mentions.append(role.mention)
+    
+    bot_role_mention = ", ".join(role_mentions) if role_mentions else "moderators"
     
     privacy_embed = discord.Embed(
         title="🔒 Private Discussion Thread",
@@ -444,7 +549,7 @@ async def remind(interaction: discord.Interaction, user: str,
     )
     privacy_embed.add_field(
         name="Privacy",
-        value=f"This is a **true private thread**. Only {reminded_user.mention}, {bot_role_mention}, and the bot can see this conversation.",
+        value=f"This is a **true private thread**. Only {reminded_user.mention}, members with roles ({bot_role_mention}), and the bot can see this conversation.",
         inline=False
     )
     privacy_embed.add_field(
@@ -553,8 +658,15 @@ async def customremind(interaction: discord.Interaction, user: str,
     if not thread:
         return
     
-    bot_role_id = client.config.get('bot_user_role_id')
-    bot_role_mention = f"<@&{bot_role_id}>" if bot_role_id else "moderators"
+    authorized_role_ids = client.config.get('bot_user_role_ids', [])
+    role_mentions = []
+    if interaction.guild:
+        for role_id in authorized_role_ids:
+            role = interaction.guild.get_role(role_id)
+            if role:
+                role_mentions.append(role.mention)
+    
+    bot_role_mention = ", ".join(role_mentions) if role_mentions else "moderators"
     
     privacy_embed = discord.Embed(
         title="🔒 Private Discussion Thread",
@@ -563,7 +675,7 @@ async def customremind(interaction: discord.Interaction, user: str,
     )
     privacy_embed.add_field(
         name="Privacy",
-        value=f"This is a **true private thread**. Only {reminded_user.mention}, {bot_role_mention}, and the bot can see this conversation.",
+        value=f"This is a **true private thread**. Only {reminded_user.mention}, members with roles ({bot_role_mention}), and the bot can see this conversation.",
         inline=False
     )
     privacy_embed.add_field(
