@@ -32,7 +32,8 @@ client = RuleReminderBot()
 
 @client.event
 async def on_ready():
-    print(f'Logged in as {client.user} (ID: {client.user.id})')
+    if client.user:
+        print(f'Logged in as {client.user} (ID: {client.user.id})')
     print('------')
     print('Available commands:')
     print('- /remind <user> <rule_category>')
@@ -45,8 +46,9 @@ async def on_ready():
     user="The user to remind",
     rule_category="The rule category to remind them about"
 )
+@app_commands.guild_only()
 async def remind(interaction: discord.Interaction, user: discord.Member, rule_category: str):
-    if not interaction.user.guild_permissions.manage_messages:
+    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.manage_messages:
         await interaction.response.send_message("You need 'Manage Messages' permission to use this command.", ephemeral=True)
         return
     
@@ -71,7 +73,8 @@ async def remind(interaction: discord.Interaction, user: discord.Member, rule_ca
         color=discord.Color.blue(),
         timestamp=datetime.now()
     )
-    embed.set_footer(text=f"Sent anonymously from {interaction.guild.name} moderation team")
+    guild_name = interaction.guild.name if interaction.guild else "Server"
+    embed.set_footer(text=f"Sent anonymously from {guild_name} moderation team")
     
     try:
         await user.send(embed=embed)
@@ -125,8 +128,9 @@ async def listrules(interaction: discord.Interaction):
     user="The user to remind",
     message="The custom message to send"
 )
+@app_commands.guild_only()
 async def customremind(interaction: discord.Interaction, user: discord.Member, message: str):
-    if not interaction.user.guild_permissions.manage_messages:
+    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.manage_messages:
         await interaction.response.send_message("You need 'Manage Messages' permission to use this command.", ephemeral=True)
         return
     
@@ -144,7 +148,8 @@ async def customremind(interaction: discord.Interaction, user: discord.Member, m
         color=discord.Color.blue(),
         timestamp=datetime.now()
     )
-    embed.set_footer(text=f"Sent anonymously from {interaction.guild.name} moderation team")
+    guild_name = interaction.guild.name if interaction.guild else "Server"
+    embed.set_footer(text=f"Sent anonymously from {guild_name} moderation team")
     
     try:
         await user.send(embed=embed)
@@ -173,8 +178,9 @@ async def customremind(interaction: discord.Interaction, user: discord.Member, m
         )
 
 @client.tree.command(name="reloadrules", description="Reload rules from configuration file")
+@app_commands.guild_only()
 async def reloadrules(interaction: discord.Interaction):
-    if not interaction.user.guild_permissions.administrator:
+    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.administrator:
         await interaction.response.send_message("You need Administrator permission to use this command.", ephemeral=True)
         return
     
