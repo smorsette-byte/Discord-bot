@@ -1,32 +1,47 @@
 # Discord Rule Reminder Bot
 
 ## Overview
-A Discord bot that allows moderators to anonymously send reminders about server rules and etiquette to users. The bot helps maintain a positive server environment by gently reminding users of community guidelines.
+A Discord bot that allows moderators to anonymously send reminders about server rules and etiquette in public channels with private discussion threads. The bot helps maintain a positive server environment by gently reminding users of community guidelines.
 
 ## Recent Changes
-- **2025-11-23**: Initial project setup
-  - Created Discord bot with rule reminder functionality
-  - Implemented anonymous messaging system
-  - Added configurable rules and custom messages
+- **2025-11-23**: Complete bot rebuild with advanced features
+  - Implemented in-channel public reminders with user/message tagging
+  - Added private thread creation for each reminder
+  - Created role-based permission system
+  - Implemented anonymous reply system for moderators
+  - Added comprehensive logging to dedicated log channel
+  - Created template management system for common reminders
+  - Added custom reminder support
+  - Implemented thread reply logging
 
 ## Project Architecture
 - **Language**: Python 3.11
 - **Framework**: discord.py
 - **Structure**:
-  - `bot.py`: Main bot application with command handlers
-  - `rules.json`: Configuration file for server rules and reminder messages
-  - `requirements.txt`: Python dependencies
+  - `bot.py`: Main bot application with all command handlers
+  - `config.json`: Bot configuration (authorized role, log channel, templates)
+  - `README.md`: User-facing documentation
 
 ## Features
-- Anonymous rule reminders sent via DM
-- Customizable rule categories and messages
-- Slash commands for moderators
-- Logging of reminder actions
+- **In-Channel Reminders**: Send anonymous reminders in public channels
+- **Private Threads**: Auto-create private threads for reminder discussions
+- **Role-Based Access**: Only users with configured role can use bot
+- **Anonymous Replies**: Moderators can reply anonymously in threads
+- **Comprehensive Logging**: All actions logged to dedicated channel
+- **Template System**: Pre-configured and custom reminder templates
+- **Message Tagging**: Reference specific messages that need attention
 
 ## Bot Commands
-- `/remind <user> <rule>`: Send an anonymous rule reminder to a user
-- `/listrules`: Display all available rule categories
-- `/customremind <user> <message>`: Send a custom anonymous reminder
+- `/setup <role> <channel>`: Configure bot (admin only)
+- `/remind <user> <template> [message_link]`: Send templated reminder
+- `/customremind <user> <message> [message_link]`: Send custom reminder
+- `/reply <message>`: Reply anonymously in reminder threads
+- `/addtemplate <name> <display_name> <message>`: Add new template
+- `/listtemplates`: View all templates
 
 ## User Preferences
-- None specified yet
+- User wants reminders sent in public channels (not DMs)
+- User wants private threads for follow-up discussions
+- User wants role-based permissions for bot access
+- User wants comprehensive logging of all bot actions
+- User wants both templates and custom message support

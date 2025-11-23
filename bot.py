@@ -118,7 +118,7 @@ async def on_message(message: discord.Message):
             thread_info = client.active_threads[message.channel.id]
             reminded_user_id = thread_info.get('reminded_user_id')
             
-            if message.author.id == reminded_user_id and message.guild:
+            if message.author.id == reminded_user_id and message.guild and isinstance(message.author, discord.Member):
                 await client.log_thread_reply(
                     message.guild,
                     message.author,
