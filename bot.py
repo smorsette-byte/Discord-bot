@@ -3,6 +3,7 @@ from discord import app_commands
 import json
 import os
 from datetime import datetime
+from typing import Optional
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -12,17 +13,79 @@ class RuleReminderBot(discord.Client):
     def __init__(self):
         super().__init__(intents=intents)
         self.tree = app_commands.CommandTree(self)
-        self.rules = self.load_rules()
+        self.config = self.load_config()
+        self.active_threads = {}
         
-    def load_rules(self):
+    def load_config(self):
         try:
-            with open('rules.json', 'r') as f:
+            with open('config.json', 'r') as f:
                 return json.load(f)
         except FileNotFoundError:
             return {
-                "categories": {},
-                "custom_message_template": "Hello! This is a friendly anonymous reminder from the moderation team."
+                "bot_user_role_id": None,
+                "log_channel_id": None,
+                "reminder_templates": {}
             }
+    
+    def save_config(self):
+        with open('config.json', 'w') as f:
+            json.dump(self.config, f, indent=2)
+    
+    def has_bot_user_role(self, member: discord.Member) -> bool:
+        if not self.config.get('bot_user_role_id'):
+            return member.guild_permissions.administrator
+        role_id = self.config['bot_user_role_id']
+        return any(role.id == role_id for role in member.roles) or member.guild_permissions.administrator
+    
+    async def log_reminder(self, guild: discord.Guild, moderator: discord.Member, 
+                          reminded_user: discord.Member, message: str, 
+                          template_name: Optional[str] = None, 
+                          original_message: Optional[discord.Message] = None):
+        if not self.config.get('log_channel_id'):
+            return
+        
+        log_channel = guild.get_channel(self.config['log_channel_id'])
+        if not log_channel or not isinstance(log_channel, discord.TextChannel):
+            return
+        
+        embed = discord.Embed(
+            title="📝 Reminder Sent",
+            color=discord.Color.orange(),
+            timestamp=datetime.now()
+        )
+        embed.add_field(name="Moderator", value=moderator.mention, inline=True)
+        embed.add_field(name="User Reminded", value=reminded_user.mention, inline=True)
+        embed.add_field(name="Template", value=template_name or "Custom", inline=True)
+        embed.add_field(name="Message", value=message[:1000], inline=False)
+        
+        if original_message:
+            embed.add_field(
+                name="Referenced Message", 
+                value=f"[Jump to message]({original_message.jump_url})", 
+                inline=False
+            )
+        
+        await log_channel.send(embed=embed)
+    
+    async def log_thread_reply(self, guild: discord.Guild, author: discord.Member, 
+                              thread: discord.Thread, message_content: str):
+        if not self.config.get('log_channel_id'):
+            return
+        
+        log_channel = guild.get_channel(self.config['log_channel_id'])
+        if not log_channel or not isinstance(log_channel, discord.TextChannel):
+            return
+        
+        embed = discord.Embed(
+            title="💬 Thread Reply",
+            color=discord.Color.blue(),
+            timestamp=datetime.now()
+        )
+        embed.add_field(name="Author", value=author.mention, inline=True)
+        embed.add_field(name="Thread", value=thread.mention, inline=True)
+        embed.add_field(name="Message", value=message_content[:1000], inline=False)
+        
+        await log_channel.send(embed=embed)
     
     async def setup_hook(self):
         await self.tree.sync()
@@ -35,103 +98,181 @@ async def on_ready():
     if client.user:
         print(f'Logged in as {client.user} (ID: {client.user.id})')
     print('------')
+    print('Bot is ready!')
     print('Available commands:')
-    print('- /remind <user> <rule_category>')
-    print('- /listrules')
-    print('- /customremind <user> <message>')
+    print('- /setup - Configure the bot')
+    print('- /remind - Send a reminder with a template')
+    print('- /customremind - Send a custom reminder')
+    print('- /reply - Reply anonymously in a reminder thread')
+    print('- /addtemplate - Add a new reminder template')
+    print('- /listtemplates - List all available templates')
     print('------')
 
-@client.tree.command(name="remind", description="Send an anonymous rule reminder to a user")
+@client.event
+async def on_message(message: discord.Message):
+    if message.author.bot:
+        return
+    
+    if isinstance(message.channel, discord.Thread):
+        if message.channel.id in client.active_threads:
+            thread_info = client.active_threads[message.channel.id]
+            reminded_user_id = thread_info.get('reminded_user_id')
+            
+            if message.author.id == reminded_user_id and message.guild:
+                await client.log_thread_reply(
+                    message.guild,
+                    message.author,
+                    message.channel,
+                    message.content
+                )
+
+@client.tree.command(name="setup", description="Configure the bot (Admin only)")
 @app_commands.describe(
-    user="The user to remind",
-    rule_category="The rule category to remind them about"
+    bot_user_role="The role that can use bot commands",
+    log_channel="The channel where reminders will be logged"
 )
 @app_commands.guild_only()
-async def remind(interaction: discord.Interaction, user: discord.Member, rule_category: str):
-    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.manage_messages:
-        await interaction.response.send_message("You need 'Manage Messages' permission to use this command.", ephemeral=True)
+async def setup(interaction: discord.Interaction, bot_user_role: discord.Role, 
+                log_channel: discord.TextChannel):
+    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.administrator:
+        await interaction.response.send_message("You need Administrator permission to use this command.", ephemeral=True)
+        return
+    
+    client.config['bot_user_role_id'] = bot_user_role.id
+    client.config['log_channel_id'] = log_channel.id
+    client.save_config()
+    
+    embed = discord.Embed(
+        title="✅ Bot Configured",
+        description="The bot has been successfully configured!",
+        color=discord.Color.green()
+    )
+    embed.add_field(name="Bot User Role", value=bot_user_role.mention, inline=False)
+    embed.add_field(name="Log Channel", value=log_channel.mention, inline=False)
+    
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@client.tree.command(name="remind", description="Send a reminder using a template")
+@app_commands.describe(
+    user="The user to remind",
+    template="The reminder template to use",
+    message_link="Optional: Link to the message that needs attention"
+)
+@app_commands.guild_only()
+async def remind(interaction: discord.Interaction, user: discord.Member, 
+                 template: str, message_link: Optional[str] = None):
+    if not isinstance(interaction.user, discord.Member):
+        return
+    
+    if not client.has_bot_user_role(interaction.user):
+        await interaction.response.send_message(
+            "You don't have permission to use this command.", 
+            ephemeral=True
+        )
         return
     
     if user.bot:
         await interaction.response.send_message("Cannot send reminders to bots.", ephemeral=True)
         return
     
-    rule_category_lower = rule_category.lower()
-    
-    if rule_category_lower not in client.rules['categories']:
+    if template not in client.config['reminder_templates']:
         await interaction.response.send_message(
-            f"Rule category '{rule_category}' not found. Use `/listrules` to see available categories.",
+            f"Template '{template}' not found. Use `/listtemplates` to see available templates.",
             ephemeral=True
         )
         return
     
-    rule_info = client.rules['categories'][rule_category_lower]
+    template_data = client.config['reminder_templates'][template]
+    message_content = template_data['message']
+    
+    referenced_message = None
+    if message_link:
+        try:
+            parts = message_link.split('/')
+            channel_id = int(parts[-2])
+            message_id = int(parts[-1])
+            channel = interaction.guild.get_channel(channel_id) if interaction.guild else None
+            if channel and isinstance(channel, discord.TextChannel):
+                referenced_message = await channel.fetch_message(message_id)
+        except:
+            pass
+    
+    if not isinstance(interaction.channel, discord.TextChannel):
+        await interaction.response.send_message("This command can only be used in text channels.", ephemeral=True)
+        return
     
     embed = discord.Embed(
-        title="🔔 Friendly Reminder",
-        description=rule_info['message'],
+        title="🔔 Reminder",
+        description=message_content,
         color=discord.Color.blue(),
         timestamp=datetime.now()
     )
-    guild_name = interaction.guild.name if interaction.guild else "Server"
-    embed.set_footer(text=f"Sent anonymously from {guild_name} moderation team")
+    embed.set_footer(text="Sent anonymously by the moderation team")
     
-    try:
-        await user.send(embed=embed)
-        
-        log_embed = discord.Embed(
-            title="✅ Reminder Sent",
-            description=f"Anonymous reminder sent to {user.mention}",
-            color=discord.Color.green()
-        )
-        log_embed.add_field(name="Category", value=rule_category, inline=True)
-        log_embed.add_field(name="Sent by", value=interaction.user.mention, inline=True)
-        
-        await interaction.response.send_message(embed=log_embed, ephemeral=True)
-        
-        print(f"[{datetime.now()}] Reminder sent: {interaction.user} -> {user} | Category: {rule_category}")
-        
-    except discord.Forbidden:
-        await interaction.response.send_message(
-            f"Cannot send DM to {user.mention}. They may have DMs disabled.",
-            ephemeral=True
-        )
-    except Exception as e:
-        await interaction.response.send_message(
-            f"An error occurred: {str(e)}",
-            ephemeral=True
-        )
-
-@client.tree.command(name="listrules", description="List all available rule categories")
-async def listrules(interaction: discord.Interaction):
-    if not client.rules['categories']:
-        await interaction.response.send_message("No rule categories configured yet.", ephemeral=True)
-        return
+    content = f"{user.mention}"
+    if referenced_message:
+        content += f" regarding [this message]({referenced_message.jump_url})"
     
-    embed = discord.Embed(
-        title="📋 Available Rule Categories",
-        description="Use `/remind <user> <category>` to send a reminder",
-        color=discord.Color.purple()
+    reminder_msg = await interaction.channel.send(content=content, embed=embed)
+    
+    thread = await reminder_msg.create_thread(
+        name=f"Reminder Discussion - {user.display_name}",
+        auto_archive_duration=1440
     )
     
-    for category, info in client.rules['categories'].items():
-        embed.add_field(
-            name=f"**{category}**",
-            value=info['description'],
-            inline=False
+    bot_role_id = client.config.get('bot_user_role_id')
+    bot_role_mention = f"<@&{bot_role_id}>" if bot_role_id else "moderators"
+    
+    await thread.send(
+        f"{user.mention} You can reply here to discuss this reminder with the moderation team. "
+        f"This thread is private - only you and {bot_role_mention} can see it."
+    )
+    
+    if interaction.guild:
+        overwrites = thread.parent.overwrites if thread.parent else {}
+        await thread.edit(
+            locked=False,
+            archived=False
         )
     
-    await interaction.response.send_message(embed=embed, ephemeral=True)
+    client.active_threads[thread.id] = {
+        'reminded_user_id': user.id,
+        'moderator_id': interaction.user.id,
+        'template': template
+    }
+    
+    if interaction.guild:
+        await client.log_reminder(
+            interaction.guild,
+            interaction.user,
+            user,
+            message_content,
+            template,
+            referenced_message
+        )
+    
+    await interaction.response.send_message(
+        f"✅ Reminder sent to {user.mention} with template '{template}'",
+        ephemeral=True
+    )
 
-@client.tree.command(name="customremind", description="Send a custom anonymous reminder to a user")
+@client.tree.command(name="customremind", description="Send a custom reminder message")
 @app_commands.describe(
     user="The user to remind",
-    message="The custom message to send"
+    message="The custom reminder message",
+    message_link="Optional: Link to the message that needs attention"
 )
 @app_commands.guild_only()
-async def customremind(interaction: discord.Interaction, user: discord.Member, message: str):
-    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.manage_messages:
-        await interaction.response.send_message("You need 'Manage Messages' permission to use this command.", ephemeral=True)
+async def customremind(interaction: discord.Interaction, user: discord.Member, 
+                       message: str, message_link: Optional[str] = None):
+    if not isinstance(interaction.user, discord.Member):
+        return
+    
+    if not client.has_bot_user_role(interaction.user):
+        await interaction.response.send_message(
+            "You don't have permission to use this command.", 
+            ephemeral=True
+        )
         return
     
     if user.bot:
@@ -142,50 +283,180 @@ async def customremind(interaction: discord.Interaction, user: discord.Member, m
         await interaction.response.send_message("Message is too long. Please keep it under 1000 characters.", ephemeral=True)
         return
     
+    referenced_message = None
+    if message_link:
+        try:
+            parts = message_link.split('/')
+            channel_id = int(parts[-2])
+            message_id = int(parts[-1])
+            channel = interaction.guild.get_channel(channel_id) if interaction.guild else None
+            if channel and isinstance(channel, discord.TextChannel):
+                referenced_message = await channel.fetch_message(message_id)
+        except:
+            pass
+    
+    if not isinstance(interaction.channel, discord.TextChannel):
+        await interaction.response.send_message("This command can only be used in text channels.", ephemeral=True)
+        return
+    
     embed = discord.Embed(
-        title="🔔 Friendly Reminder",
+        title="🔔 Reminder",
         description=message,
         color=discord.Color.blue(),
         timestamp=datetime.now()
     )
-    guild_name = interaction.guild.name if interaction.guild else "Server"
-    embed.set_footer(text=f"Sent anonymously from {guild_name} moderation team")
+    embed.set_footer(text="Sent anonymously by the moderation team")
     
-    try:
-        await user.send(embed=embed)
-        
-        log_embed = discord.Embed(
-            title="✅ Custom Reminder Sent",
-            description=f"Anonymous reminder sent to {user.mention}",
-            color=discord.Color.green()
+    content = f"{user.mention}"
+    if referenced_message:
+        content += f" regarding [this message]({referenced_message.jump_url})"
+    
+    reminder_msg = await interaction.channel.send(content=content, embed=embed)
+    
+    thread = await reminder_msg.create_thread(
+        name=f"Reminder Discussion - {user.display_name}",
+        auto_archive_duration=1440
+    )
+    
+    bot_role_id = client.config.get('bot_user_role_id')
+    bot_role_mention = f"<@&{bot_role_id}>" if bot_role_id else "moderators"
+    
+    await thread.send(
+        f"{user.mention} You can reply here to discuss this reminder with the moderation team. "
+        f"This thread is private - only you and {bot_role_mention} can see it."
+    )
+    
+    client.active_threads[thread.id] = {
+        'reminded_user_id': user.id,
+        'moderator_id': interaction.user.id,
+        'template': 'custom'
+    }
+    
+    if interaction.guild:
+        await client.log_reminder(
+            interaction.guild,
+            interaction.user,
+            user,
+            message,
+            None,
+            referenced_message
         )
-        log_embed.add_field(name="Message Preview", value=message[:100] + "..." if len(message) > 100 else message, inline=False)
-        log_embed.add_field(name="Sent by", value=interaction.user.mention, inline=True)
-        
-        await interaction.response.send_message(embed=log_embed, ephemeral=True)
-        
-        print(f"[{datetime.now()}] Custom reminder sent: {interaction.user} -> {user}")
-        
-    except discord.Forbidden:
-        await interaction.response.send_message(
-            f"Cannot send DM to {user.mention}. They may have DMs disabled.",
-            ephemeral=True
-        )
-    except Exception as e:
-        await interaction.response.send_message(
-            f"An error occurred: {str(e)}",
-            ephemeral=True
-        )
+    
+    await interaction.response.send_message(
+        f"✅ Custom reminder sent to {user.mention}",
+        ephemeral=True
+    )
 
-@client.tree.command(name="reloadrules", description="Reload rules from configuration file")
+@client.tree.command(name="reply", description="Reply anonymously in a reminder thread")
+@app_commands.describe(message="Your anonymous reply")
 @app_commands.guild_only()
-async def reloadrules(interaction: discord.Interaction):
-    if not isinstance(interaction.user, discord.Member) or not interaction.user.guild_permissions.administrator:
-        await interaction.response.send_message("You need Administrator permission to use this command.", ephemeral=True)
+async def reply(interaction: discord.Interaction, message: str):
+    if not isinstance(interaction.user, discord.Member):
         return
     
-    client.rules = client.load_rules()
-    await interaction.response.send_message("✅ Rules configuration reloaded successfully!", ephemeral=True)
+    if not client.has_bot_user_role(interaction.user):
+        await interaction.response.send_message(
+            "You don't have permission to use this command.", 
+            ephemeral=True
+        )
+        return
+    
+    if not isinstance(interaction.channel, discord.Thread):
+        await interaction.response.send_message(
+            "This command can only be used in reminder threads.",
+            ephemeral=True
+        )
+        return
+    
+    if interaction.channel.id not in client.active_threads:
+        await interaction.response.send_message(
+            "This doesn't appear to be an active reminder thread.",
+            ephemeral=True
+        )
+        return
+    
+    embed = discord.Embed(
+        description=message,
+        color=discord.Color.purple(),
+        timestamp=datetime.now()
+    )
+    embed.set_author(name="Moderation Team", icon_url=interaction.guild.icon.url if interaction.guild and interaction.guild.icon else None)
+    
+    await interaction.channel.send(embed=embed)
+    
+    if interaction.guild:
+        await client.log_thread_reply(
+            interaction.guild,
+            interaction.user,
+            interaction.channel,
+            message
+        )
+    
+    await interaction.response.send_message("✅ Anonymous reply sent", ephemeral=True)
+
+@client.tree.command(name="addtemplate", description="Add a new reminder template")
+@app_commands.describe(
+    template_name="Short name for the template (lowercase, no spaces)",
+    display_name="Display name for the template",
+    message="The reminder message"
+)
+@app_commands.guild_only()
+async def addtemplate(interaction: discord.Interaction, template_name: str, 
+                     display_name: str, message: str):
+    if not isinstance(interaction.user, discord.Member):
+        return
+    
+    if not client.has_bot_user_role(interaction.user):
+        await interaction.response.send_message(
+            "You don't have permission to use this command.", 
+            ephemeral=True
+        )
+        return
+    
+    template_name = template_name.lower().replace(' ', '_')
+    
+    client.config['reminder_templates'][template_name] = {
+        'name': display_name,
+        'message': message
+    }
+    client.save_config()
+    
+    await interaction.response.send_message(
+        f"✅ Template '{template_name}' has been added!",
+        ephemeral=True
+    )
+
+@client.tree.command(name="listtemplates", description="List all available reminder templates")
+@app_commands.guild_only()
+async def listtemplates(interaction: discord.Interaction):
+    if not isinstance(interaction.user, discord.Member):
+        return
+    
+    if not client.has_bot_user_role(interaction.user):
+        await interaction.response.send_message(
+            "You don't have permission to use this command.", 
+            ephemeral=True
+        )
+        return
+    
+    if not client.config['reminder_templates']:
+        await interaction.response.send_message("No templates configured yet.", ephemeral=True)
+        return
+    
+    embed = discord.Embed(
+        title="📋 Available Reminder Templates",
+        description="Use `/remind <user> <template>` to send a reminder",
+        color=discord.Color.purple()
+    )
+    
+    for template_id, template_data in client.config['reminder_templates'].items():
+        embed.add_field(
+            name=f"**{template_id}** - {template_data['name']}",
+            value=template_data['message'][:100] + "..." if len(template_data['message']) > 100 else template_data['message'],
+            inline=False
+        )
+    
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 def main():
     token = os.getenv('DISCORD_BOT_TOKEN')

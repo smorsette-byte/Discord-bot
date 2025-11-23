@@ -1,0 +1,26 @@
+{
+  "bot_user_role_id": null,
+  "log_channel_id": null,
+  "reminder_templates": {
+    "respectful": {
+      "name": "Be Respectful",
+      "message": "Please remember to treat others with respect and kindness. Let's keep our community welcoming for everyone."
+    },
+    "spam": {
+      "name": "No Spam",
+      "message": "Please avoid spamming or posting repetitive content. Keep our channels clean and easy to read."
+    },
+    "ontopic": {
+      "name": "Stay On Topic",
+      "message": "Please keep discussions on-topic in this channel. Check the channel description for what belongs here."
+    },
+    "language": {
+      "name": "Appropriate Language",
+      "message": "Please use appropriate language. Let's maintain a family-friendly environment."
+    },
+    "rules": {
+      "name": "Server Rules",
+      "message": "Please review our server rules. Make sure you're following the guidelines we have in place."
+    }
+  }
+}
