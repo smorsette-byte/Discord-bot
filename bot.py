@@ -46,9 +46,42 @@ class RuleReminderBot(discord.Client):
                 admin_id INTEGER
             )
         """)
+        
+        self.db_cursor.execute("""
+            CREATE TABLE IF NOT EXISTS active_threads (
+                thread_id INTEGER PRIMARY KEY,
+                reminded_user_id INTEGER NOT NULL,
+                moderator_id INTEGER NOT NULL,
+                template TEXT NOT NULL
+            )
+        """)
         self.db_conn.commit()
         print("Template database initialized.")
+        self.load_active_threads()
         
+    def load_active_threads(self):
+        self.db_cursor.execute("SELECT * FROM active_threads")
+        rows = self.db_cursor.fetchall()
+        for row in rows:
+            thread_id, reminded_user_id, moderator_id, template = row
+            self.active_threads[thread_id] = {
+                'reminded_user_id': reminded_user_id,
+                'moderator_id': moderator_id,
+                'template': template
+            }
+    
+    def save_active_thread(self, thread_id: int, reminded_user_id: int, moderator_id: int, template: str):
+        self.db_cursor.execute(
+            "INSERT OR REPLACE INTO active_threads (thread_id, reminded_user_id, moderator_id, template) VALUES (?, ?, ?, ?)",
+            (thread_id, reminded_user_id, moderator_id, template)
+        )
+        self.db_conn.commit()
+        self.active_threads[thread_id] = {
+            'reminded_user_id': reminded_user_id,
+            'moderator_id': moderator_id,
+            'template': template
+        }
+    
     def has_bot_user_role(self, member: discord.Member) -> bool:
         if not self.config.get('bot_user_role_id'):
             return member.guild_permissions.administrator
@@ -341,11 +374,7 @@ async def remind(interaction: discord.Interaction, user: str,
     
     await thread.send(embed=privacy_embed)
     
-    client.active_threads[thread.id] = {
-        'reminded_user_id': reminded_user.id,
-        'moderator_id': interaction.user.id,
-        'template': template
-    }
+    client.save_active_thread(thread.id, reminded_user.id, interaction.user.id, template)
     
     if interaction.guild:
         await client.log_reminder(
@@ -462,11 +491,7 @@ async def customremind(interaction: discord.Interaction, user: str,
     
     await thread.send(embed=privacy_embed)
     
-    client.active_threads[thread.id] = {
-        'reminded_user_id': reminded_user.id,
-        'moderator_id': interaction.user.id,
-        'template': 'custom'
-    }
+    client.save_active_thread(thread.id, reminded_user.id, interaction.user.id, 'custom')
     
     if interaction.guild:
         await client.log_reminder(
