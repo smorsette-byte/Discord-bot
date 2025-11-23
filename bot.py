@@ -674,6 +674,7 @@ async def addtemplate(interaction: discord.Interaction, template_name: str,
 
 @client.tree.command(name="deletetemplate", description="Delete a reminder template")
 @app_commands.describe(template_name="The template to delete")
+@app_commands.autocomplete(template_name=template_autocomplete)
 @app_commands.guild_only()
 async def deletetemplate(interaction: discord.Interaction, template_name: str):
     if not isinstance(interaction.user, discord.Member):
