@@ -192,7 +192,7 @@ class RuleReminderBot(discord.Client):
             return (log_msg.id, None)
     
     async def log_thread_reply(self, guild: discord.Guild, author: discord.Member, 
-                              thread: discord.Thread, message_content: str):
+                              thread: discord.Thread, message_content: str, is_from_command: bool = False):
         if not self.config.get('log_channel_id'):
             return
         
@@ -204,11 +204,9 @@ class RuleReminderBot(discord.Client):
         thread_info = self.active_threads.get(thread.id)
         
         # Determine if this is a user reply or moderator reply
-        # Check if author has bot_user_role - if so, they're a moderator
-        is_moderator = self.has_bot_user_role(author)
-        
-        # Set title and color based on who replied
-        if is_moderator:
+        # is_from_command=True means they used /reply command (moderator)
+        # is_from_command=False means they posted naturally in thread (user)
+        if is_from_command:
             title = f"👮 MODERATOR REPLY - {author.name}"
             color = discord.Color.blue()
             sender_type = "Moderator"
@@ -290,7 +288,8 @@ async def on_message(message: discord.Message):
                     message.guild,
                     message.author,
                     message.channel,
-                    message.content
+                    message.content,
+                    is_from_command=False
                 )
 
 async def template_autocomplete(
@@ -635,7 +634,8 @@ async def reply(interaction: discord.Interaction, message: str):
             interaction.guild,
             interaction.user,
             interaction.channel,
-            message
+            message,
+            is_from_command=True
         )
     
     await interaction.followup.send("✅ Anonymous reply sent", ephemeral=True)
