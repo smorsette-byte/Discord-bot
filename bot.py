@@ -53,16 +53,22 @@ class RuleReminderBot(discord.Client):
                 reminded_user_id INTEGER NOT NULL,
                 moderator_id INTEGER NOT NULL,
                 template TEXT NOT NULL,
-                log_message_id INTEGER
+                log_message_id INTEGER,
+                log_thread_id INTEGER
             )
         """)
         
-        # Migrate existing table if log_message_id column doesn't exist
+        # Migrate existing table if columns don't exist
         self.db_cursor.execute("PRAGMA table_info(active_threads)")
         columns = [row[1] for row in self.db_cursor.fetchall()]
         if 'log_message_id' not in columns:
             try:
                 self.db_cursor.execute("ALTER TABLE active_threads ADD COLUMN log_message_id INTEGER")
+            except sqlite3.OperationalError:
+                pass
+        if 'log_thread_id' not in columns:
+            try:
+                self.db_cursor.execute("ALTER TABLE active_threads ADD COLUMN log_thread_id INTEGER")
             except sqlite3.OperationalError:
                 pass
         
@@ -74,29 +80,35 @@ class RuleReminderBot(discord.Client):
         self.db_cursor.execute("SELECT * FROM active_threads")
         rows = self.db_cursor.fetchall()
         for row in rows:
-            if len(row) == 5:
+            if len(row) == 6:
+                thread_id, reminded_user_id, moderator_id, template, log_message_id, log_thread_id = row
+            elif len(row) == 5:
                 thread_id, reminded_user_id, moderator_id, template, log_message_id = row
+                log_thread_id = None
             else:
                 thread_id, reminded_user_id, moderator_id, template = row
                 log_message_id = None
+                log_thread_id = None
             self.active_threads[thread_id] = {
                 'reminded_user_id': reminded_user_id,
                 'moderator_id': moderator_id,
                 'template': template,
-                'log_message_id': log_message_id
+                'log_message_id': log_message_id,
+                'log_thread_id': log_thread_id
             }
     
-    def save_active_thread(self, thread_id: int, reminded_user_id: int, moderator_id: int, template: str, log_message_id: Optional[int] = None):
+    def save_active_thread(self, thread_id: int, reminded_user_id: int, moderator_id: int, template: str, log_message_id: Optional[int] = None, log_thread_id: Optional[int] = None):
         self.db_cursor.execute(
-            "INSERT OR REPLACE INTO active_threads (thread_id, reminded_user_id, moderator_id, template, log_message_id) VALUES (?, ?, ?, ?, ?)",
-            (thread_id, reminded_user_id, moderator_id, template, log_message_id)
+            "INSERT OR REPLACE INTO active_threads (thread_id, reminded_user_id, moderator_id, template, log_message_id, log_thread_id) VALUES (?, ?, ?, ?, ?, ?)",
+            (thread_id, reminded_user_id, moderator_id, template, log_message_id, log_thread_id)
         )
         self.db_conn.commit()
         self.active_threads[thread_id] = {
             'reminded_user_id': reminded_user_id,
             'moderator_id': moderator_id,
             'template': template,
-            'log_message_id': log_message_id
+            'log_message_id': log_message_id,
+            'log_thread_id': log_thread_id
         }
     
     def has_bot_user_role(self, member: discord.Member) -> bool:
@@ -144,11 +156,11 @@ class RuleReminderBot(discord.Client):
                           template_name: Optional[str] = None, 
                           original_message: Optional[discord.Message] = None):
         if not self.config.get('log_channel_id'):
-            return None
+            return (None, None)
         
         log_channel = guild.get_channel(self.config['log_channel_id'])
         if not log_channel or not isinstance(log_channel, discord.TextChannel):
-            return None
+            return (None, None)
         
         embed = discord.Embed(
             title="📝 Reminder Sent",
@@ -168,7 +180,16 @@ class RuleReminderBot(discord.Client):
             )
         
         log_msg = await log_channel.send(embed=embed)
-        return log_msg.id
+        
+        # Create a thread on the log message for thread replies
+        try:
+            log_thread = await log_msg.create_thread(
+                name=f"📋 Replies - {reminded_user.display_name}",
+                auto_archive_duration=1440
+            )
+            return (log_msg.id, log_thread.id)
+        except discord.HTTPException:
+            return (log_msg.id, None)
     
     async def log_thread_reply(self, guild: discord.Guild, author: discord.Member, 
                               thread: discord.Thread, message_content: str):
@@ -203,13 +224,18 @@ class RuleReminderBot(discord.Client):
         
         embed.add_field(name="Message", value=message_content[:1000], inline=False)
         
-        # Send as a reply thread to the original reminder log message
-        if thread_info and thread_info.get('log_message_id'):
+        # Post to the thread under the log message
+        if thread_info and thread_info.get('log_thread_id'):
             try:
-                log_message = await log_channel.fetch_message(thread_info['log_message_id'])
-                await log_message.reply(embed=embed)
-            except (discord.NotFound, discord.HTTPException):
-                # Fallback to regular send if log message not found
+                log_thread = guild.get_channel(thread_info['log_thread_id'])
+                if log_thread is None:
+                    log_thread = await guild.client.fetch_channel(thread_info['log_thread_id'])
+                if isinstance(log_thread, discord.Thread):
+                    await log_thread.send(embed=embed)
+                else:
+                    await log_channel.send(embed=embed)
+            except (discord.NotFound, discord.HTTPException, discord.Forbidden):
+                # Fallback to regular send if thread not found
                 await log_channel.send(embed=embed)
         else:
             await log_channel.send(embed=embed)
@@ -417,8 +443,9 @@ async def remind(interaction: discord.Interaction, user: str,
     await thread.send(embed=privacy_embed)
     
     log_message_id = None
+    log_thread_id = None
     if interaction.guild:
-        log_message_id = await client.log_reminder(
+        log_message_id, log_thread_id = await client.log_reminder(
             interaction.guild,
             interaction.user,
             reminded_user,
@@ -427,7 +454,7 @@ async def remind(interaction: discord.Interaction, user: str,
             referenced_message
         )
     
-    client.save_active_thread(thread.id, reminded_user.id, interaction.user.id, template, log_message_id)
+    client.save_active_thread(thread.id, reminded_user.id, interaction.user.id, template, log_message_id, log_thread_id)
     
 
 @client.tree.command(name="customremind", description="Send a custom reminder message")
@@ -535,8 +562,9 @@ async def customremind(interaction: discord.Interaction, user: str,
     await thread.send(embed=privacy_embed)
     
     log_message_id = None
+    log_thread_id = None
     if interaction.guild:
-        log_message_id = await client.log_reminder(
+        log_message_id, log_thread_id = await client.log_reminder(
             interaction.guild,
             interaction.user,
             reminded_user,
@@ -545,7 +573,7 @@ async def customremind(interaction: discord.Interaction, user: str,
             referenced_message
         )
     
-    client.save_active_thread(thread.id, reminded_user.id, interaction.user.id, 'custom', log_message_id)
+    client.save_active_thread(thread.id, reminded_user.id, interaction.user.id, 'custom', log_message_id, log_thread_id)
     
 
 @client.tree.command(name="reply", description="Reply anonymously in a reminder thread")
