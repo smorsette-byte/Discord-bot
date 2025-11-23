@@ -227,9 +227,9 @@ class RuleReminderBot(discord.Client):
         # Post to the thread under the log message
         if thread_info and thread_info.get('log_thread_id'):
             try:
-                log_thread = guild.get_channel(thread_info['log_thread_id'])
+                log_thread = client.get_channel(thread_info['log_thread_id'])
                 if log_thread is None:
-                    log_thread = await guild.client.fetch_channel(thread_info['log_thread_id'])
+                    log_thread = await client.fetch_channel(thread_info['log_thread_id'])
                 if isinstance(log_thread, discord.Thread):
                     await log_thread.send(embed=embed)
                 else:
