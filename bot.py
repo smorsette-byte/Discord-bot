@@ -56,6 +56,16 @@ class RuleReminderBot(discord.Client):
                 log_message_id INTEGER
             )
         """)
+        
+        # Migrate existing table if log_message_id column doesn't exist
+        self.db_cursor.execute("PRAGMA table_info(active_threads)")
+        columns = [row[1] for row in self.db_cursor.fetchall()]
+        if 'log_message_id' not in columns:
+            try:
+                self.db_cursor.execute("ALTER TABLE active_threads ADD COLUMN log_message_id INTEGER")
+            except sqlite3.OperationalError:
+                pass
+        
         self.db_conn.commit()
         print("Template database initialized.")
         self.load_active_threads()
@@ -64,11 +74,16 @@ class RuleReminderBot(discord.Client):
         self.db_cursor.execute("SELECT * FROM active_threads")
         rows = self.db_cursor.fetchall()
         for row in rows:
-            thread_id, reminded_user_id, moderator_id, template = row
+            if len(row) == 5:
+                thread_id, reminded_user_id, moderator_id, template, log_message_id = row
+            else:
+                thread_id, reminded_user_id, moderator_id, template = row
+                log_message_id = None
             self.active_threads[thread_id] = {
                 'reminded_user_id': reminded_user_id,
                 'moderator_id': moderator_id,
-                'template': template
+                'template': template,
+                'log_message_id': log_message_id
             }
     
     def save_active_thread(self, thread_id: int, reminded_user_id: int, moderator_id: int, template: str, log_message_id: Optional[int] = None):
