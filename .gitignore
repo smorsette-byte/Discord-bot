@@ -33,3 +33,12 @@ env/
 
 # Environment variables
 .env
+
+# Bot-specific files
+templates.db
+config.json
+
+# Replit
+.replit
+replit.nix
+.config/
